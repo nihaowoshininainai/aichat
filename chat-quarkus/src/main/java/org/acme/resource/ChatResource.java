@@ -5,6 +5,7 @@ package org.acme.resource;
 import io.smallrye.mutiny.Multi;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -62,6 +63,7 @@ public class ChatResource {
     @POST
     @Path("/clear")
     @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
     public Response clearHistory(@Context SecurityContext securityContext) {
         String userId = getCurrentUserId(securityContext);
         if (userId == null) {

@@ -2,7 +2,6 @@
 // 提供用户登录、注册等认证相关功能
 package org.acme.resource;
 
-import io.smallrye.common.annotation.NonBlocking;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
@@ -72,7 +71,7 @@ public class AuthResource {
     @Transactional
     public Response login(LoginRequest request) {
         // 验证输入
-        if (request.username == null || request.password == null) {
+        if (request.username == null || request.username.trim().isEmpty() || request.password == null) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(new ErrorResponse("用户名和密码不能为空"))
                     .build();
