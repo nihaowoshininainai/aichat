@@ -7,6 +7,7 @@ import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
 import io.smallrye.mutiny.Multi;
+import org.acme.config.PersistentChatMemoryProvider;
 
 /**
  * AI 聊天服务接口
@@ -14,7 +15,7 @@ import io.smallrye.mutiny.Multi;
  * Quarkus LangChain4j 会自动生成该接口的实现
  * 使用内存级别的聊天记忆，消息会持久化到数据库
  */
-@RegisterAiService
+@RegisterAiService(chatMemoryProviderSupplier = PersistentChatMemoryProvider.class)
 @SystemMessage("你是一个有帮助的 AI 助手。请用简洁、准确的方式回答用户的问题。")
 public interface ChatAiService {
 

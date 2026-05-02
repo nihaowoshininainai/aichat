@@ -13,7 +13,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import org.acme.service.ChatAiService;
-import org.acme.service.ChatPersistenceService;
+import org.acme.store.DatabaseChatMemoryStore;
 import org.jboss.logging.Logger;
 
 import java.util.Map;
@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * AI 聊天资源类
  * 提供与 AI 对话的 REST API，支持流式输出和多轮对话
- * 聊天消息持久化到数据库
+ * 聊天消息通过 DatabaseChatMemoryStore 自动持久化到数据库
  */
 @Path("/chat")
 @RolesAllowed("User")
@@ -33,12 +33,12 @@ public class ChatResource {
     ChatAiService chatAiService;
 
     @Inject
-    ChatPersistenceService chatPersistenceService;
+    DatabaseChatMemoryStore chatMemoryStore;
 
     /**
      * 发送消息给 AI 并接收流式响应
      * 使用 Multi<String> 直接返回流式 token 流
-     * 消息会持久化到数据库
+     * 消息通过 DatabaseChatMemoryStore 自动持久化到数据库，支持多轮对话记忆
      * @param message 用户发送的消息内容
      * @param securityContext 安全上下文，用于获取当前用户信息
      * @return 流式响应的 Multi<String>
@@ -56,24 +56,9 @@ public class ChatResource {
 
         LOG.infof("用户 %s 发送消息: %s", userId, message);
 
-        // 保存用户消息到数据库
-        chatPersistenceService.saveUserMessage(userId, message);
-
-        // 创建可变StringBuilder用于累积AI的完整回复
-        final StringBuilder[] responseBuilder = new StringBuilder[1];
-        responseBuilder[0] = new StringBuilder();
-
         // 调用声明式 AI 服务，返回流式响应
+        // DatabaseChatMemoryStore 会自动处理消息的加载和持久化
         return chatAiService.chat(userId, message)
-                .onItem().invoke(token -> responseBuilder[0].append(token))
-                .onCompletion().invoke(() -> {
-                    // 流式输出完成后保存AI回复到数据库
-                    String fullResponse = responseBuilder[0].toString();
-                    if (!fullResponse.isEmpty()) {
-                        LOG.infof("用户 %s 的对话完成，回复长度: %d", userId, fullResponse.length());
-                        chatPersistenceService.saveAssistantMessage(userId, fullResponse);
-                    }
-                })
                 .onFailure().invoke(error -> 
                     LOG.errorf(error, "用户 %s 的对话出错", userId)
                 );
@@ -98,11 +83,10 @@ public class ChatResource {
 
         LOG.infof("用户 %s 请求清除对话历史", userId);
         
-        // 从数据库删除该用户的所有聊天消息
-        long deleted = chatPersistenceService.clearChatHistory(userId);
-        LOG.infof("已删除用户 %s 的 %d 条聊天消息", userId, deleted);
+        // 通过 DatabaseChatMemoryStore 删除该用户的所有聊天消息
+        chatMemoryStore.deleteMessages(userId);
         
-        return Response.ok(Map.of("message", "对话历史已清除", "deleted", deleted)).build();
+        return Response.ok(Map.of("message", "对话历史已清除")).build();
     }
 
     /**
