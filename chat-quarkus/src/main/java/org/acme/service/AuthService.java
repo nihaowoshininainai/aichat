@@ -4,7 +4,6 @@ package org.acme.service;
 
 import io.smallrye.jwt.build.Jwt;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import org.acme.entity.User;
 import org.jboss.logging.Logger;
@@ -19,9 +18,6 @@ import java.util.Base64;
 public class AuthService {
 
     private static final Logger LOG = Logger.getLogger(AuthService.class);
-
-    @Inject
-    org.eclipse.microprofile.config.inject.ConfigProperty config;
 
     /**
      * 用户注册
