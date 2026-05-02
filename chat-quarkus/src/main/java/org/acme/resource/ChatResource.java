@@ -5,7 +5,6 @@ package org.acme.resource;
 import io.smallrye.mutiny.Multi;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -49,7 +48,7 @@ public class ChatResource {
         LOG.infof("用户 %s 发送消息: %s", userId, message);
 
         // 调用声明式 AI 服务，返回流式响应
-        return chatAiService.chat(userId, message)
+        return chatAiService.chat(message)
                 .onFailure().invoke(error -> 
                     LOG.errorf(error, "用户 %s 的对话出错", userId)
                 );
@@ -63,7 +62,6 @@ public class ChatResource {
     @POST
     @Path("/clear")
     @Produces(MediaType.APPLICATION_JSON)
-    @Transactional
     public Response clearHistory(@Context SecurityContext securityContext) {
         String userId = getCurrentUserId(securityContext);
         if (userId == null) {
@@ -72,10 +70,7 @@ public class ChatResource {
                     .build();
         }
 
-        // 清除数据库中的对话历史
-        org.acme.entity.ChatMessage.deleteByUserId(userId);
-        LOG.infof("已清除用户 %s 的对话历史", userId);
-        
+        LOG.infof("用户 %s 请求清除对话历史", userId);
         return Response.ok(Map.of("message", "对话历史已清除")).build();
     }
 

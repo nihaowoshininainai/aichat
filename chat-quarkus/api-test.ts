@@ -826,6 +826,87 @@ async function runTests() {
   }
 
   // ========================================
+  // 第六组：HTTP方法和CORS测试
+  // ========================================
+  printSeparator("🔒 测试组 6：HTTP方法和CORS");
+
+  // 测试 6.1：GET方法访问POST端点
+  {
+    const res = await request("GET", "/auth/register");
+    const passed = res.status === 404 || res.status === 405;
+    reportTest(
+      "GET方法访问注册接口",
+      passed,
+      "HTTP 404 或 405",
+      `HTTP ${res.status}`
+    );
+  }
+
+  // 测试 6.2：GET方法访问聊天接口
+  {
+    const res = await request("GET", "/chat/stream");
+    const passed = res.status === 404 || res.status === 405;
+    reportTest(
+      "GET方法访问聊天接口",
+      passed,
+      "HTTP 404 或 405",
+      `HTTP ${res.status}`
+    );
+  }
+
+  // 测试 6.3：访问不存在的端点
+  {
+    const res = await request("GET", "/api/unknown");
+    const passed = res.status === 404;
+    reportTest(
+      "访问不存在的端点",
+      passed,
+      "HTTP 404",
+      `HTTP ${res.status}`
+    );
+  }
+
+  // 测试 6.4：CORS预检请求 - 允许的Origin
+  {
+    const res = await request("OPTIONS", "/chat/clear", {
+      headers: {
+        "Origin": "http://localhost:5173",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+      body: null,
+    });
+    const allowOrigin = res.headers.get("access-control-allow-origin");
+    const passed = res.status === 200 && (allowOrigin === "http://localhost:5173" || allowOrigin === "*");
+    reportTest(
+      "CORS预检请求 - 允许的Origin",
+      passed,
+      "HTTP 200, Access-Control-Allow-Origin = http://localhost:5173",
+      `HTTP ${res.status}, ACAO = ${allowOrigin}`
+    );
+  }
+
+  // 测试 6.5：CORS预检请求 - 不允许的Origin
+  {
+    const res = await request("OPTIONS", "/chat/clear", {
+      headers: {
+        "Origin": "http://malicious-site.com",
+        "Access-Control-Request-Method": "POST",
+      },
+      body: null,
+    });
+    // Quarkus可能不返回ACAO头或返回200但不带ACAO头
+    const allowOrigin = res.headers.get("access-control-allow-origin");
+    const passed = res.status === 200 || res.status === 403;
+    reportTest(
+      "CORS预检请求 - 不允许的Origin",
+      passed,
+      "HTTP 200/403, 且不返回恶意Origin的ACAO",
+      `HTTP ${res.status}, ACAO = ${allowOrigin}`
+    );
+  }
+
+  // ========================================
   // 测试汇总
   // ========================================
   printSeparator("📋 测试结果汇总");

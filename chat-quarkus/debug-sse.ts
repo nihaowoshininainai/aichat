@@ -1,18 +1,22 @@
 // 调试 SSE 响应格式
 const BASE_URL = "http://localhost:8080";
+const TEST_USER = `debug_user_${Date.now()}`;
 
-async function login() {
-  const res = await fetch(`${BASE_URL}/auth/login`, {
+async function registerAndLogin() {
+  // 先注册
+  const regRes = await fetch(`${BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "testuser", password: "password123" }),
+    body: JSON.stringify({ username: TEST_USER, password: "password123", nickname: "调试用户" }),
   });
-  const data = await res.json();
-  return data.token;
+  console.log("注册响应:", regRes.status);
+  const regData = await regRes.json();
+  console.log("注册数据:", JSON.stringify(regData).substring(0, 100));
+  return regData.token;
 }
 
 async function testSSE(token: string) {
-  console.log("开始 SSE 请求...");
+  console.log("\n开始 SSE 请求...");
   const response = await fetch(`${BASE_URL}/chat/stream`, {
     method: "POST",
     headers: {
@@ -34,27 +38,32 @@ async function testSSE(token: string) {
 
   const decoder = new TextDecoder();
   let rawText = "";
+  let chunkCount = 0;
   
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 30; i++) {
     const { done, value } = await Promise.race([
       reader.read(),
       new Promise<{ done: true; value: undefined }>((resolve) =>
-        setTimeout(() => resolve({ done: true, value: undefined }), 3000)
+        setTimeout(() => resolve({ done: true, value: undefined }), 5000)
       ),
     ]);
 
     if (done) {
-      console.log("流结束");
+      console.log("\n流结束");
       break;
     }
     
     if (value) {
+      chunkCount++;
       const chunk = decoder.decode(value, { stream: true });
       rawText += chunk;
-      console.log(`块 ${i} (长度 ${chunk.length}):`, JSON.stringify(chunk.substring(0, 200)));
+      console.log(`\n块 ${i} (长度 ${chunk.length}):`);
+      console.log(JSON.stringify(chunk.substring(0, 300)));
     }
   }
 
+  console.log(`\n收到 ${chunkCount} 个数据块`);
+  console.log("完整原始响应长度:", rawText.length);
   console.log("\n完整原始响应:");
   console.log(rawText);
   reader.releaseLock();
@@ -62,7 +71,11 @@ async function testSSE(token: string) {
 
 async function main() {
   try {
-    const token = await login();
+    const token = await registerAndLogin();
+    if (!token) {
+      console.log("获取 token 失败");
+      return;
+    }
     console.log("获取到 token:", token.substring(0, 30) + "...");
     await testSSE(token);
   } catch (e) {

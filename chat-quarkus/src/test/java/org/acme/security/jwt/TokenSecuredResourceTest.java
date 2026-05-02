@@ -123,7 +123,7 @@ public class TokenSecuredResourceTest {
 
     static String generateValidUserToken() {
         return Jwt.upn("jdoe@quarkus.io")
-                .issuer("https://example.com/issuer")
+                .issuer("aichat-issuer")
                 .groups("User")
                 .claim(Claims.birthdate.name(), "2001-07-13")
                 .sign();
@@ -131,7 +131,7 @@ public class TokenSecuredResourceTest {
 
     static String generateValidAdminToken() {
         return Jwt.upn("jdoe@quarkus.io")
-                .issuer("https://example.com/issuer")
+                .issuer("aichat-issuer")
                 .groups("Admin")
                 .claim(Claims.birthdate.name(), "2001-07-13")
                 .sign();
@@ -139,7 +139,7 @@ public class TokenSecuredResourceTest {
 
     static String generateExpiredToken() {
         return Jwt.upn("jdoe@quarkus.io")
-                .issuer("https://example.com/issuer")
+                .issuer("aichat-issuer")
                 .groups(new HashSet<>(Arrays.asList("User", "Admin")))
                 .expiresAt(Instant.now().minusSeconds(10))
                 .sign();
@@ -149,7 +149,7 @@ public class TokenSecuredResourceTest {
         return Jwt.upn("jdoe@quarkus.io")
                 .issuer("https://wrong-issuer")
                 .groups(new HashSet<>(Arrays.asList("User", "Admin")))
-                .expiresAt(Instant.now().minusSeconds(10))
+                .expiresAt(Instant.now().plusSeconds(3600))
                 .sign();
     }
 }
