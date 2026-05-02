@@ -5,6 +5,7 @@ package org.acme.resource;
 import io.smallrye.mutiny.Multi;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -17,7 +18,8 @@ import java.util.Map;
 
 /**
  * AI 聊天资源类
- * 提供与 AI 对话的 REST API，支持流式输出
+ * 提供与 AI 对话的 REST API，支持流式输出和多轮对话
+ * 聊天消息持久化到数据库
  */
 @Path("/chat")
 @RolesAllowed("User")
@@ -48,7 +50,8 @@ public class ChatResource {
         LOG.infof("用户 %s 发送消息: %s", userId, message);
 
         // 调用声明式 AI 服务，返回流式响应
-        return chatAiService.chat(message)
+        // 使用 userId 作为 memoryId 来区分不同用户的对话
+        return chatAiService.chat(userId, message)
                 .onFailure().invoke(error -> 
                     LOG.errorf(error, "用户 %s 的对话出错", userId)
                 );
@@ -62,6 +65,7 @@ public class ChatResource {
     @POST
     @Path("/clear")
     @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
     public Response clearHistory(@Context SecurityContext securityContext) {
         String userId = getCurrentUserId(securityContext);
         if (userId == null) {
@@ -71,7 +75,12 @@ public class ChatResource {
         }
 
         LOG.infof("用户 %s 请求清除对话历史", userId);
-        return Response.ok(Map.of("message", "对话历史已清除")).build();
+        
+        // 从数据库删除该用户的所有聊天消息
+        long deleted = org.acme.entity.ChatMessage.deleteByUserId(userId);
+        LOG.infof("已删除用户 %s 的 %d 条聊天消息", userId, deleted);
+        
+        return Response.ok(Map.of("message", "对话历史已清除", "deleted", deleted)).build();
     }
 
     /**
