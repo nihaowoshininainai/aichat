@@ -12,7 +12,7 @@ import io.smallrye.mutiny.Multi;
  * AI 聊天服务接口
  * 使用声明式 AI 服务与 Ollama 模型交互，支持流式输出和多轮对话
  * Quarkus LangChain4j 会自动生成该接口的实现
- * 使用数据库级别的聊天记忆，支持消息持久化
+ * 使用内存级别的聊天记忆，消息会持久化到数据库
  */
 @RegisterAiService
 @SystemMessage("你是一个有帮助的 AI 助手。请用简洁、准确的方式回答用户的问题。")
