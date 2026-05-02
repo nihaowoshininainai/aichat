@@ -1,0 +1,91 @@
+// 聊天资源类
+// 提供与 AI 对话的 REST API，使用声明式 AI 服务实现流式输出
+package org.acme.resource;
+
+import io.smallrye.mutiny.Multi;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
+import org.acme.service.ChatAiService;
+import org.jboss.logging.Logger;
+
+import java.util.Map;
+
+/**
+ * AI 聊天资源类
+ * 提供与 AI 对话的 REST API，支持流式输出
+ */
+@Path("/chat")
+@RolesAllowed("User")
+public class ChatResource {
+
+    private static final Logger LOG = Logger.getLogger(ChatResource.class);
+
+    @Inject
+    ChatAiService chatAiService;
+
+    /**
+     * 发送消息给 AI 并接收流式响应
+     * 使用 Multi<String> 直接返回流式 token 流
+     * @param message 用户发送的消息内容
+     * @param securityContext 安全上下文，用于获取当前用户信息
+     * @return 流式响应的 Multi<String>
+     */
+    @POST
+    @Path("/stream")
+    @Produces(MediaType.SERVER_SENT_EVENTS)
+    @Consumes(MediaType.TEXT_PLAIN)
+    public Multi<String> chatStream(String message, @Context SecurityContext securityContext) {
+        String userId = getCurrentUserId(securityContext);
+        if (userId == null) {
+            return Multi.createFrom().failure(new WebApplicationException("未认证", Response.Status.UNAUTHORIZED));
+        }
+
+        LOG.infof("用户 %s 发送消息: %s", userId, message);
+
+        // 调用声明式 AI 服务，返回流式响应
+        return chatAiService.chat(userId, message)
+                .onFailure().invoke(error -> 
+                    LOG.errorf(error, "用户 %s 的对话出错", userId)
+                );
+    }
+
+    /**
+     * 清除当前用户的对话历史
+     * @param securityContext 安全上下文
+     * @return 操作结果
+     */
+    @POST
+    @Path("/clear")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response clearHistory(@Context SecurityContext securityContext) {
+        String userId = getCurrentUserId(securityContext);
+        if (userId == null) {
+            return Response.status(Response.Status.UNAUTHORIZED)
+                    .entity(Map.of("error", "未认证"))
+                    .build();
+        }
+
+        // 清除数据库中的对话历史
+        org.acme.entity.ChatMessage.deleteByUserId(userId);
+        LOG.infof("已清除用户 %s 的对话历史", userId);
+        
+        return Response.ok(Map.of("message", "对话历史已清除")).build();
+    }
+
+    /**
+     * 获取当前用户 ID
+     * @param securityContext 安全上下文
+     * @return 用户 ID 字符串，如果未认证则返回 null
+     */
+    private String getCurrentUserId(SecurityContext securityContext) {
+        if (securityContext.getUserPrincipal() != null) {
+            return securityContext.getUserPrincipal().getName();
+        }
+        return null;
+    }
+}
