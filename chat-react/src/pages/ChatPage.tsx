@@ -12,7 +12,8 @@ interface Message {
   timestamp: number;
 }
 
-const API_BASE_URL = 'http://localhost:8080';
+// 后端 API 基础 URL（使用相对路径，通过Vite代理转发到后端）
+const API_BASE_URL = '';
 
 const ChatPage: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);

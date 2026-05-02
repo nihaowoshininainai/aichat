@@ -21,8 +21,8 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-// 后端 API 基础 URL
-const API_BASE_URL = 'http://localhost:8080';
+// 后端 API 基础 URL（使用相对路径，通过Vite代理转发到后端）
+const API_BASE_URL = '';
 
 /**
  * 认证提供者组件
