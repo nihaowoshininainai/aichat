@@ -1,221 +1,252 @@
-// 聊天页面
-// 提供与 AI 多轮对话的界面，支持流式接收消息
+// 聊天页面组件
+// 实现聊天界面，支持流式消息接收和显示
 import React, { useState, useRef, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { Sidebar } from '../components/Sidebar';
+import * as api from '../api';
+import type { Message } from '../types';
 
-// 消息接口定义
-interface Message {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: number;
-}
-
-// 后端 API 基础 URL（使用相对路径，通过Vite代理转发到后端）
-const API_BASE_URL = '';
-
-const ChatPage: React.FC = () => {
+export const ChatPage: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+
+  // 切换会话时清空消息
+  useEffect(() => {
+    setMessages([]);
+  }, [activeConversationId]);
 
   // 自动滚动到底部
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // 页面加载时聚焦输入框
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  // 切换会话
+  const handleSelectConversation = (id: number) => {
+    setActiveConversationId(id);
+  };
 
-  /**
-   * 处理发送消息
-   * @param e 表单提交事件
-   */
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  // 发送消息
+  const handleSend = async () => {
+    if (!input.trim() || !activeConversationId) return;
 
-    const userMessage = input.trim();
-    setInput('');
-    setError('');
-    setIsLoading(true);
-
-    // 添加用户消息到列表
-    const userMsg: Message = {
+    const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
-      content: userMessage,
-      timestamp: Date.now(),
+      content: input.trim(),
+      timestamp: new Date(),
     };
-    setMessages((prev) => [...prev, userMsg]);
 
-    // 创建一个空的 AI 消息占位符
-    const aiMsgId = (Date.now() + 1).toString();
+    setMessages((prev) => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
+
+    // 创建 AI 消息占位
+    const aiMessageId = (Date.now() + 1).toString();
     setMessages((prev) => [
       ...prev,
-      { id: aiMsgId, role: 'assistant', content: '', timestamp: Date.now() },
+      { id: aiMessageId, role: 'assistant', content: '', timestamp: new Date() },
     ]);
 
     try {
-      await streamChat(userMessage, aiMsgId);
+      let accumulatedContent = '';
+      await api.sendChatMessage(activeConversationId, userMessage.content, (token) => {
+        accumulatedContent += token;
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === aiMessageId ? { ...msg, content: accumulatedContent } : msg
+          )
+        );
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发送消息失败');
-      // 移除失败的 AI 消息
-      setMessages((prev) => prev.filter((m) => m.id !== aiMsgId));
+      const errorMessage = err instanceof Error ? err.message : '抱歉，AI 回复失败，请稍后重试';
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === aiMessageId
+            ? { ...msg, content: `❌ ${errorMessage}` }
+            : msg
+        )
+      );
     } finally {
       setIsLoading(false);
-      inputRef.current?.focus();
     }
   };
 
-  /**
-   * 流式接收聊天消息
-   * 使用 EventSource 接收 SSE 格式的流式响应
-   * @param userMessage 用户发送的消息
-   * @param aiMsgId AI 消息的 ID
-   */
-  const streamChat = (userMessage: string, aiMsgId: string): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${API_BASE_URL}/chat/stream`, true);
-      xhr.setRequestHeader('Content-Type', 'text/plain');
-      xhr.setRequestHeader('Authorization', `Bearer ${user?.token}`);
-
-      let aiContent = '';
-      let buffer = '';
-
-      xhr.onprogress = () => {
-        // 获取新增的响应文本
-        const newText = xhr.responseText.slice(buffer.length);
-        buffer = xhr.responseText;
-
-        // 解析 SSE 格式的数据
-        const lines = newText.split('\n');
-        for (const line of lines) {
-          if (line.startsWith('data:')) {
-            const data = line.slice(5).trim();
-            if (data && data !== '[DONE]') {
-              aiContent += data;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === aiMsgId ? { ...msg, content: aiContent } : msg
-                )
-              );
-            }
-          }
-        }
-      };
-
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(`请求失败: ${xhr.status}`));
-        }
-      };
-
-      xhr.onerror = () => {
-        reject(new Error('网络错误'));
-      };
-
-      xhr.send(userMessage);
-    });
-  };
-
-  /**
-   * 处理清除对话历史
-   */
-  const handleClear = async () => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/chat/clear`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${user?.token}`,
-        },
-      });
-
-      if (response.ok) {
-        setMessages([]);
-      }
-    } catch (err) {
-      console.error('清除历史失败:', err);
-    }
-  };
-
-  /**
-   * 处理登出
-   */
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  // 清除当前会话历史
+  const handleClearHistory = async () => {
+    if (!activeConversationId) return;
+    await api.deleteConversation(activeConversationId);
+    setMessages([]);
   };
 
   return (
-    <div className="chat-container">
-      {/* 头部 */}
-      <header className="chat-header">
-        <h2>AI 助手</h2>
-        <div className="header-actions">
-          <span className="user-info">{user?.nickname || user?.username}</span>
-          <button onClick={handleClear} className="btn-secondary" disabled={messages.length === 0}>
-            清除历史
-          </button>
-          <button onClick={handleLogout} className="btn-secondary">
-            退出登录
-          </button>
-        </div>
-      </header>
-
-      {/* 消息列表 */}
-      <div className="messages-container">
-        {messages.length === 0 && (
-          <div className="welcome-message">
-            <h3>你好，{user?.nickname || user?.username}！</h3>
-            <p>我是 AI 助手，有什么可以帮助你的吗？</p>
+    <div style={styles.container}>
+      <Sidebar
+        activeConversationId={activeConversationId}
+        onSelectConversation={handleSelectConversation}
+      />
+      <div style={styles.chatContainer}>
+        {!activeConversationId ? (
+          <div style={styles.welcomeContainer}>
+            <h2>欢迎使用 AI 聊天</h2>
+            <p>请在左侧选择或创建一个会话开始聊天</p>
           </div>
+        ) : (
+          <>
+            <div style={styles.header}>
+              <button onClick={handleClearHistory} style={styles.clearButton}>
+                清除此会话
+              </button>
+            </div>
+            <div style={styles.messagesContainer}>
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  style={{
+                    ...styles.message,
+                    ...(msg.role === 'user' ? styles.userMessage : styles.aiMessage),
+                  }}
+                >
+                  <div style={styles.messageRole}>
+                    {msg.role === 'user' ? '我' : 'AI'}
+                  </div>
+                  <div style={styles.messageContent}>
+                    {msg.content || <span style={styles.typing}>正在输入...</span>}
+                  </div>
+                </div>
+              ))}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div style={styles.inputContainer}>
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && !isLoading && handleSend()}
+                placeholder="输入消息..."
+                style={styles.input}
+                disabled={isLoading}
+              />
+              <button
+                onClick={handleSend}
+                disabled={isLoading || !input.trim()}
+                style={{
+                  ...styles.sendButton,
+                  ...(isLoading || !input.trim() ? styles.sendButtonDisabled : {}),
+                }}
+              >
+                {isLoading ? '发送中...' : '发送'}
+              </button>
+            </div>
+          </>
         )}
-
-        {messages.map((msg) => (
-          <div key={msg.id} className={`message ${msg.role}`}>
-            <div className="message-avatar">
-              {msg.role === 'user' ? '👤' : '🤖'}
-            </div>
-            <div className="message-content">
-              <pre>{msg.content || (msg.role === 'assistant' && isLoading ? '思考中...' : '')}</pre>
-            </div>
-          </div>
-        ))}
-        <div ref={messagesEndRef} />
       </div>
-
-      {/* 错误提示 */}
-      {error && <div className="error-message">{error}</div>}
-
-      {/* 输入框 */}
-      <form onSubmit={handleSend} className="chat-input-form">
-        <input
-          ref={inputRef}
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="输入消息..."
-          disabled={isLoading}
-          className="chat-input"
-        />
-        <button type="submit" disabled={isLoading || !input.trim()} className="btn-primary">
-          {isLoading ? '发送中...' : '发送'}
-        </button>
-      </form>
     </div>
   );
 };
 
-export default ChatPage;
+const styles: Record<string, React.CSSProperties> = {
+  container: {
+    display: 'flex',
+    height: '100vh',
+    backgroundColor: '#f7f7f8',
+  },
+  chatContainer: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  welcomeContainer: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#666',
+  },
+  header: {
+    padding: '12px 20px',
+    backgroundColor: '#fff',
+    borderBottom: '1px solid #e5e5e5',
+    display: 'flex',
+    justifyContent: 'flex-end',
+  },
+  clearButton: {
+    padding: '8px 16px',
+    backgroundColor: '#ff4d4f',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '14px',
+  },
+  messagesContainer: {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '20px',
+  },
+  message: {
+    display: 'flex',
+    marginBottom: '16px',
+    maxWidth: '800px',
+    margin: '0 auto 16px auto',
+    width: '100%',
+  },
+  userMessage: {
+    backgroundColor: '#e7f3ff',
+    borderRadius: '8px',
+    padding: '12px',
+  },
+  aiMessage: {
+    backgroundColor: '#fff',
+    borderRadius: '8px',
+    padding: '12px',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+  },
+  messageRole: {
+    fontWeight: 'bold',
+    marginRight: '12px',
+    minWidth: '30px',
+    color: '#333',
+  },
+  messageContent: {
+    flex: 1,
+    whiteSpace: 'pre-wrap',
+    lineHeight: '1.6',
+    color: '#333',
+  },
+  typing: {
+    color: '#999',
+    fontStyle: 'italic',
+  },
+  inputContainer: {
+    display: 'flex',
+    padding: '20px',
+    backgroundColor: '#fff',
+    borderTop: '1px solid #e5e5e5',
+    gap: '10px',
+  },
+  input: {
+    flex: 1,
+    padding: '12px 16px',
+    fontSize: '16px',
+    border: '1px solid #e5e5e5',
+    borderRadius: '8px',
+    outline: 'none',
+  },
+  sendButton: {
+    padding: '12px 24px',
+    backgroundColor: '#10a37f',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    fontSize: '16px',
+  },
+  sendButtonDisabled: {
+    backgroundColor: '#ccc',
+    cursor: 'not-allowed',
+  },
+};
