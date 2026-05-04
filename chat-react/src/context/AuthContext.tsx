@@ -1,6 +1,7 @@
 // 认证上下文
 // 提供全局的用户认证状态和登录/登出功能
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import * as api from '../api';
 
 // 用户信息接口
 interface User {
@@ -20,9 +21,6 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
-
-// 后端 API 基础 URL（使用相对路径，通过Vite代理转发到后端）
-const API_BASE_URL = '';
 
 /**
  * 认证提供者组件
@@ -45,18 +43,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * @param password 密码
    */
   const login = async (username: string, password: string) => {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || '登录失败');
+    const token = await api.login(username, password);
+    if (!token) {
+      throw new Error('登录失败');
     }
 
-    const userData = await response.json();
+    // 解析 token 获取用户信息
+    const userData = parseToken(token);
     setUser(userData);
     localStorage.setItem('user', JSON.stringify(userData));
   };
@@ -68,20 +61,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * @param nickname 昵称（可选）
    */
   const register = async (username: string, password: string, nickname?: string) => {
-    const response = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, nickname }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || '注册失败');
+    const success = await api.register(username, password);
+    if (!success) {
+      throw new Error('注册失败');
     }
 
-    const userData = await response.json();
-    setUser(userData);
-    localStorage.setItem('user', JSON.stringify(userData));
+    // 注册成功后自动登录
+    await login(username, password);
   };
 
   /**
@@ -118,3 +104,18 @@ export const useAuth = () => {
   }
   return context;
 };
+
+/**
+ * 解析 JWT token 获取用户信息
+ * @param token JWT token
+ * @returns 用户信息对象
+ */
+function parseToken(token: string): User {
+  const payload = JSON.parse(atob(token.split('.')[1]));
+  return {
+    token,
+    userId: payload.userId || payload.sub || 0,
+    username: payload.preferred_username || payload.username || '',
+    nickname: payload.nickname || '',
+  };
+}

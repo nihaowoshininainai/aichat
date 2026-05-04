@@ -4,7 +4,7 @@
 import type { Conversation } from './types';
 
 // 使用相对路径，通过Vite代理转发到后端
-const API_URL = '';
+const API_URL = '/api';
 
 // 获取 token（从 localStorage 的 user 对象中读取）
 function getToken(): string | null {
