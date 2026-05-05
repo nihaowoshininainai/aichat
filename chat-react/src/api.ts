@@ -87,6 +87,15 @@ export async function renameConversation(id: number, title: string): Promise<Con
   return res.json();
 }
 
+// 消息类型
+export interface ChatMessage {
+  id: number;
+  role: string;
+  content: string;
+  messageIndex: number;
+  createdAt: number;
+}
+
 // 发送聊天消息（流式）
 export async function sendChatMessage(
   conversationId: number,
@@ -147,4 +156,13 @@ export async function sendChatMessage(
     }
     throw err;
   }
+}
+
+// 获取会话历史消息
+export async function getHistory(conversationId: number): Promise<ChatMessage[]> {
+  const res = await fetch(`${API_URL}/chat/history/${conversationId}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) return [];
+  return res.json();
 }

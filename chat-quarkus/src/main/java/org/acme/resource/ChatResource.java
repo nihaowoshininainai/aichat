@@ -13,12 +13,14 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import org.acme.entity.Conversation;
+import org.acme.entity.ChatMessage;
 import org.acme.service.ChatAiService;
 import org.acme.store.ConversationChatMemoryStore;
 import org.jboss.logging.Logger;
 
 import java.util.Map;
 import java.util.HashMap;
+import java.util.List;
 
 /**
  * AI 聊天资源类
@@ -114,6 +116,40 @@ public class ChatResource {
         org.acme.entity.ChatMessage.deleteByUserIdAndConversationId(userId, conversationId);
         
         return Response.ok(Map.of("message", "对话历史已清除")).build();
+    }
+
+    /**
+     * 获取指定会话的历史消息列表
+     * @param conversationId 会话ID
+     * @param securityContext 安全上下文
+     * @return 历史消息列表
+     */
+    @GET
+    @Path("/history/{conversationId}")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getHistory(@PathParam("conversationId") Long conversationId,
+                                @Context SecurityContext securityContext) {
+        String userId = getCurrentUserId(securityContext);
+        if (userId == null) {
+            return Response.status(Response.Status.UNAUTHORIZED)
+                    .entity(Map.of("error", "未认证"))
+                    .build();
+        }
+
+        // 验证会话属于当前用户
+        Conversation conversation = Conversation.findByUserIdAndId(userId, conversationId);
+        if (conversation == null) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "会话不存在"))
+                    .build();
+        }
+
+        LOG.infof("用户 %s 获取会话 %d 的历史消息", userId, conversationId);
+        
+        // 从数据库查询该会话的所有消息
+        List<ChatMessage> messages = ChatMessage.findByUserIdAndConversationId(userId, conversationId);
+        
+        return Response.ok(messages).build();
     }
 
     private String getCurrentUserId(SecurityContext securityContext) {

@@ -10,11 +10,37 @@ export const ChatPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // 切换会话时清空消息
+  // 切换会话时加载历史记录
   useEffect(() => {
-    setMessages([]);
+    if (!activeConversationId) {
+      setMessages([]);
+      return;
+    }
+    
+    // 加载历史消息
+    const loadHistory = async () => {
+      setIsLoadingHistory(true);
+      setMessages([]);
+      try {
+        const historyMessages = await api.getHistory(activeConversationId);
+        const formattedMessages: Message[] = historyMessages.map((msg) => ({
+          id: String(msg.id),
+          role: msg.role === 'user' ? 'user' : 'assistant',
+          content: msg.content,
+          timestamp: new Date(msg.createdAt),
+        }));
+        setMessages(formattedMessages);
+      } catch (err) {
+        console.error('加载历史消息失败:', err);
+      } finally {
+        setIsLoadingHistory(false);
+      }
+    };
+    
+    loadHistory();
   }, [activeConversationId]);
 
   // 自动滚动到底部
@@ -100,22 +126,32 @@ export const ChatPage: React.FC = () => {
               </button>
             </div>
             <div style={styles.messagesContainer}>
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  style={{
-                    ...styles.message,
-                    ...(msg.role === 'user' ? styles.userMessage : styles.aiMessage),
-                  }}
-                >
-                  <div style={styles.messageRole}>
-                    {msg.role === 'user' ? '我' : 'AI'}
-                  </div>
-                  <div style={styles.messageContent}>
-                    {msg.content || <span style={styles.typing}>正在输入...</span>}
-                  </div>
+              {isLoadingHistory ? (
+                <div style={styles.loadingContainer}>
+                  <span>加载中...</span>
                 </div>
-              ))}
+              ) : messages.length === 0 ? (
+                <div style={styles.emptyContainer}>
+                  <span>暂无对话记录，开始对话吧！</span>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    style={{
+                      ...styles.message,
+                      ...(msg.role === 'user' ? styles.userMessage : styles.aiMessage),
+                    }}
+                  >
+                    <div style={styles.messageRole}>
+                      {msg.role === 'user' ? '我' : 'AI'}
+                    </div>
+                    <div style={styles.messageContent}>
+                      {msg.content || <span style={styles.typing}>正在输入...</span>}
+                    </div>
+                  </div>
+                ))
+              )}
               <div ref={messagesEndRef} />
             </div>
 
@@ -186,6 +222,22 @@ const styles: Record<string, React.CSSProperties> = {
     flex: 1,
     overflowY: 'auto',
     padding: '20px',
+  },
+  loadingContainer: {
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    height: '100%',
+    color: '#999',
+    fontSize: '16px',
+  },
+  emptyContainer: {
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    height: '100%',
+    color: '#999',
+    fontSize: '16px',
   },
   message: {
     display: 'flex',
